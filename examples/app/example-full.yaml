@@ -1,3 +1,11 @@
+# This example shows the fields of an App. It isn't meant to run as it is: start with example.yaml.
+#
+# It becomes Ready only on a cluster that has
+# - the namespace test-namespace, with a ConfigMap my-config and a Secret my-secret in it
+# - amd64 nodes with the label node-type: compute
+# - an ingress controller for the class nginx, which gives the Ingress an address
+# and with an image that answers on /healthz and /ready, which the image nginx doesn't, and that runs as user 1000
+# with a read-only file system.
 apiVersion: platform.upbound.io/v1
 kind: App
 metadata:
@@ -15,18 +23,19 @@ spec:
           tag: "1.21"
 
         imagePullSecrets: []
+        # nameOverride and fullnameOverride have no effect: the objects are always named after the workload, app1.
         nameOverride: ""
         fullnameOverride: ""
 
         serviceAccount:
-          # Specifies whether a service account should be created
+          # Whether the App creates the ServiceAccount.
           create: true
-          # Automatically mount a ServiceAccount's API credentials?
+          # Whether the Pods get the ServiceAccount's token for the Kubernetes API mounted.
           automount: true
-          # Annotations to add to the service account
+          # Annotations for the ServiceAccount.
           annotations:
             eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/my-role"
-          # The name of the service account to use.
+          # Name of the ServiceAccount, in place of the name of the workload, app1.
           name: "my-service-account"
 
         podAnnotations:
@@ -102,7 +111,7 @@ spec:
           maxReplicas: 100
           targetCPUUtilizationPercentage: 80
 
-        # Additional volumes on the output Deployment definition.
+        # Volumes for the Pods, each from a Secret or a ConfigMap that exists in the namespace of the App.
         volumes:
         - name: config-volume
           configMap:
@@ -112,7 +121,7 @@ spec:
             secretName: my-secret
             optional: false
 
-        # Additional volumeMounts on the output Deployment definition.
+        # Where the volumes appear in the container.
         volumeMounts:
         - name: config-volume
           mountPath: "/etc/config"
