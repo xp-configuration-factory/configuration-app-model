@@ -502,6 +502,42 @@ spec:
             type: object
           status:
             description: AppStatus defines the observed state of App.
+            properties:
+              conditions:
+                description: Conditions of the App, such as Ready and Synced, set by Crossplane.
+                items:
+                  description: A condition of the App.
+                  properties:
+                    lastTransitionTime:
+                      description: Time the condition last changed from one status to another.
+                      format: date-time
+                      type: string
+                    message:
+                      description: Human-readable details about the last transition of the condition.
+                      type: string
+                    observedGeneration:
+                      description: Generation of the App the condition was set for.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: Machine-readable reason for the last transition of the condition.
+                      type: string
+                    status:
+                      description: Status of the condition, one of True, False or Unknown.
+                      type: string
+                    type:
+                      description: Type of the condition, for example Ready or Synced.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
             type: object
         required:
         - spec
