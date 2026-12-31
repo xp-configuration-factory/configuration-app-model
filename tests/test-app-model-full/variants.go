@@ -3,17 +3,15 @@ package main
 import (
 	"k8s.io/utils/ptr"
 
-	appsv1 "dev.upbound.io/models/io/k8s/apps/v1"
-	autoscalingv2 "dev.upbound.io/models/io/k8s/autoscaling/v2"
 	corev1 "dev.upbound.io/models/io/k8s/core/v1"
 	networkingv1 "dev.upbound.io/models/io/k8s/networking/v1"
 	metav1alpha1 "dev.upbound.io/models/io/upbound/dev/meta/v1alpha1"
 )
 
 // Inputs that change which objects an App has, or that are easy to lose: autoscaling, an Ingress with its defaults, an App
-// without a ServiceAccount of its own, missing values, and values that are zero or false.
+// without a ServiceAccount of its own, missing values, values that are zero or false, and what the XRD's defaults fill in.
 
-// autoscalingOff has the settings that an App needs even where autoscaling is off.
+// autoscalingOff has every setting of autoscaling, as the XRD's defaults have them.
 func autoscalingOff() object {
 	return object{"enabled": false, "minReplicas": 1, "maxReplicas": 100, "targetCPUUtilizationPercentage": 80}
 }
@@ -38,31 +36,7 @@ func autoscalingIngressNoServiceAccount() metav1alpha1.CompositionTest {
 		}),
 		wantRefs: []object{deploymentRef, hpaRef, ingressRef, serviceRef},
 		want: []object{
-			composed(autoscalingv2.HorizontalPodAutoscaler{
-				APIVersion: ptr.To(autoscalingv2.HorizontalPodAutoscalerAPIVersionAutoscalingV2),
-				Kind:       ptr.To(autoscalingv2.HorizontalPodAutoscalerKindHorizontalPodAutoscaler),
-				Metadata:   objectMeta("app1-hpa", "app1", nil),
-				Spec: &autoscalingv2.HorizontalPodAutoscalerSpec{
-					ScaleTargetRef: &autoscalingv2.CrossVersionObjectReference{
-						APIVersion: ptr.To(string(appsv1.DeploymentAPIVersionAppsV1)),
-						Kind:       ptr.To(string(appsv1.DeploymentKindDeployment)),
-						Name:       ptr.To("app1"),
-					},
-					MinReplicas: ptr.To[int32](2),
-					MaxReplicas: ptr.To[int32](7),
-					Metrics: &[]autoscalingv2.MetricSpec{{
-						Type: ptr.To("Resource"),
-						Resource: &autoscalingv2.ResourceMetricSource{
-							Name: ptr.To("cpu"),
-							Target: &autoscalingv2.MetricTarget{
-								Type:               ptr.To("Utilization"),
-								AverageUtilization: ptr.To[int32](65),
-							},
-						},
-					}},
-				},
-				Status: &autoscalingv2.HorizontalPodAutoscalerStatus{DesiredReplicas: ptr.To[int32](0)},
-			}),
+			horizontalPodAutoscaler(2, 7, 65),
 			// The HorizontalPodAutoscaler owns the number of replicas.
 			deployment(nil, podTemplate(map[string]string{"tier": "backend"}, corev1.PodSpec{
 				ServiceAccountName: ptr.To("default"),
@@ -78,8 +52,8 @@ func autoscalingIngressNoServiceAccount() metav1alpha1.CompositionTest {
 	}.build()
 }
 
-// missingValuesExistingServiceAccount has only what the function can't do without, and the name of a ServiceAccount that
-// exists already.
+// missingValuesExistingServiceAccount has only what the function can't do without, none of it left to the XRD's defaults, and
+// the name of a ServiceAccount that exists already.
 func missingValuesExistingServiceAccount() metav1alpha1.CompositionTest {
 	return testCase{
 		name:   "test-app-model-missing-values-existing-serviceaccount",
@@ -203,6 +177,71 @@ func pullSecretsAndProbePorts() metav1alpha1.CompositionTest {
 				Containers: &[]corev1.Container{web},
 			})),
 			service("ClusterIP", 9000),
+		},
+	}.build()
+}
+
+// onlyImage: the image is all that a workload needs. The XRD's defaults give it the rest, and neither an Ingress nor a
+// HorizontalPodAutoscaler.
+func onlyImage() metav1alpha1.CompositionTest {
+	return testCase{
+		name:     "test-app-model-only-image",
+		xrName:   "only-image",
+		spec:     app1(object{"image": object{"repository": "nginx"}}),
+		wantRefs: []object{deploymentRef, serviceAccountRef, serviceRef},
+		want: []object{
+			deployment(nil, podTemplate(nil, corev1.PodSpec{
+				ServiceAccountName: ptr.To("app1"),
+				Containers:         &[]corev1.Container{container("nginx:latest", "IfNotPresent", 80)},
+			})),
+			serviceAccount("app1", true, nil),
+			service("ClusterIP", 80),
+		},
+	}.build()
+}
+
+// partialBlocks: a block that sets one field gets the defaults of its others.
+func partialBlocks() metav1alpha1.CompositionTest {
+	return testCase{
+		name:   "test-app-model-partial-blocks",
+		xrName: "partial-blocks",
+		spec: app1(object{
+			"image":       object{"repository": "nginx"},
+			"service":     object{"port": 8080},
+			"autoscaling": object{"enabled": true},
+		}),
+		wantRefs: []object{deploymentRef, hpaRef, serviceAccountRef, serviceRef},
+		want: []object{
+			horizontalPodAutoscaler(1, 100, 80),
+			deployment(nil, podTemplate(nil, corev1.PodSpec{
+				ServiceAccountName: ptr.To("app1"),
+				Containers:         &[]corev1.Container{container("nginx:latest", "IfNotPresent", 8080)},
+			})),
+			service("ClusterIP", 8080),
+		},
+	}.build()
+}
+
+// serviceAccountWithoutCreate: an App with a serviceAccount block that sets neither create nor name creates a ServiceAccount,
+// but its Pods run as default. A default for create would move the Pods of every such App to the other ServiceAccount.
+func serviceAccountWithoutCreate() metav1alpha1.CompositionTest {
+	return testCase{
+		name:   "test-app-model-serviceaccount-without-create",
+		xrName: "serviceaccount-without-create",
+		spec: app1(object{
+			"image":          object{"repository": "nginx"},
+			"serviceAccount": object{"automount": false},
+			"service":        object{"type": "ClusterIP", "port": 80},
+			"autoscaling":    autoscalingOff(),
+			"ingress":        object{},
+		}),
+		wantRefs: []object{deploymentRef, serviceAccountRef, serviceRef},
+		want: []object{
+			serviceAccount("app1", false, nil),
+			deployment(nil, podTemplate(nil, corev1.PodSpec{
+				ServiceAccountName: ptr.To("default"),
+				Containers:         &[]corev1.Container{container("nginx:latest", "IfNotPresent", 80)},
+			})),
 		},
 	}.build()
 }

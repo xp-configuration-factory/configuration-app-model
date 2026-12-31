@@ -23,6 +23,9 @@ func main() {
 		zeroAndFalse(),
 		serviceAccountDefaults(),
 		pullSecretsAndProbePorts(),
+		onlyImage(),
+		partialBlocks(),
+		serviceAccountWithoutCreate(),
 	}
 	tests = append(tests, nothingComposed()...)
 	tests = append(tests, readiness()...)

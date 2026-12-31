@@ -10,6 +10,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	appsv1 "dev.upbound.io/models/io/k8s/apps/v1"
+	autoscalingv2 "dev.upbound.io/models/io/k8s/autoscaling/v2"
 	coremetav1 "dev.upbound.io/models/io/k8s/core/meta/v1"
 	corev1 "dev.upbound.io/models/io/k8s/core/v1"
 	metav1 "dev.upbound.io/models/io/k8s/meta/v1"
@@ -197,6 +198,34 @@ func serviceAccount(name string, automount bool, annotations map[string]string) 
 		Kind:                         ptr.To(corev1.ServiceAccountKindServiceAccount),
 		Metadata:                     objectMeta("app1-serviceaccount", name, annotations),
 		AutomountServiceAccountToken: &automount,
+	})
+}
+
+func horizontalPodAutoscaler(minReplicas, maxReplicas, cpuPercent int32) object {
+	return composed(autoscalingv2.HorizontalPodAutoscaler{
+		APIVersion: ptr.To(autoscalingv2.HorizontalPodAutoscalerAPIVersionAutoscalingV2),
+		Kind:       ptr.To(autoscalingv2.HorizontalPodAutoscalerKindHorizontalPodAutoscaler),
+		Metadata:   objectMeta("app1-hpa", "app1", nil),
+		Spec: &autoscalingv2.HorizontalPodAutoscalerSpec{
+			ScaleTargetRef: &autoscalingv2.CrossVersionObjectReference{
+				APIVersion: ptr.To(string(appsv1.DeploymentAPIVersionAppsV1)),
+				Kind:       ptr.To(string(appsv1.DeploymentKindDeployment)),
+				Name:       ptr.To("app1"),
+			},
+			MinReplicas: &minReplicas,
+			MaxReplicas: &maxReplicas,
+			Metrics: &[]autoscalingv2.MetricSpec{{
+				Type: ptr.To("Resource"),
+				Resource: &autoscalingv2.ResourceMetricSource{
+					Name: ptr.To("cpu"),
+					Target: &autoscalingv2.MetricTarget{
+						Type:               ptr.To("Utilization"),
+						AverageUtilization: &cpuPercent,
+					},
+				},
+			}},
+		},
+		Status: &autoscalingv2.HorizontalPodAutoscalerStatus{DesiredReplicas: ptr.To[int32](0)},
 	})
 }
 

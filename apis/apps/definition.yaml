@@ -43,14 +43,13 @@ spec:
                     properties:
                       app1:
                         description: >-
-                          The only workload that an App can have: a Deployment with a Service, and on request a
-                          ServiceAccount, an Ingress and a HorizontalPodAutoscaler. They are created in the control
-                          plane's own cluster, in the namespace of the App, and are named `app1` after this field, not
-                          after the App (`serviceAccount.name` can give the ServiceAccount another name). So a namespace
-                          has room for one App: a second one stays unsynced until the first is deleted, and then takes
-                          the names over. The schema does not require any field, but an App without `image.repository`,
-                          `serviceAccount`, `service.type`, `service.port`, `ingress` or one of the four fields of
-                          `autoscaling` fails to sync.
+                          The only workload that an App can have: a Deployment with a Service, a ServiceAccount unless
+                          `serviceAccount.create` is `false`, and on request an Ingress and a HorizontalPodAutoscaler.
+                          They are created in the control plane's own cluster, in the namespace of the App, and are named
+                          `app1` after this field, not after the App (`serviceAccount.name` can give the ServiceAccount
+                          another name). So a namespace has room for one App: a second one stays unsynced until the first
+                          is deleted, and then takes the names over. A workload needs only `image.repository`. The schema
+                          does not require it, but an App with a workload that lacks it fails to sync.
                         properties:
                           affinity:
                             description: >-
@@ -101,29 +100,29 @@ spec:
                             description: >-
                               Scales the number of Pods with their CPU use, through a HorizontalPodAutoscaler. It needs
                               a metrics server in the cluster and a CPU request in `resources.requests`; without metrics
-                              the App does not become Ready. All four fields are required, also when autoscaling is off,
-                              although the schema accepts an App without them: the App then fails to sync.
+                              the App does not become Ready. Off by default.
+                            default: {}
                             properties:
                               enabled:
                                 description: >-
                                   Whether the autoscaler is created. While it is `true`, `replicaCount` is ignored.
-                                  Required, although the schema accepts an App without it: the App then fails to sync.
+                                default: false
                                 type: boolean
                               maxReplicas:
                                 description: >-
-                                  Largest number of Pods, a whole number not below `minReplicas`. Required, although the
-                                  schema accepts an App without it: the App then fails to sync.
+                                  Largest number of Pods, a whole number not below `minReplicas`.
+                                default: 100
                                 type: number
                               minReplicas:
                                 description: >-
-                                  Smallest number of Pods, a whole number of at least 1. Required, although the schema
-                                  accepts an App without it: the App then fails to sync.
+                                  Smallest number of Pods, a whole number of at least 1.
+                                default: 1
                                 type: number
                               targetCPUUtilizationPercentage:
                                 description: >-
                                   Average CPU use of the Pods that the autoscaler aims at, as a whole percentage of
-                                  their CPU request. Required, although the schema accepts an App without it: the App
-                                  then fails to sync.
+                                  their CPU request.
+                                default: 80
                                 type: number
                             type: object
                           fullnameOverride:
@@ -169,9 +168,8 @@ spec:
                             description: >-
                               Makes the Service reachable by host name and path from outside the cluster, through an
                               Ingress. It needs an ingress controller in the cluster: with `enabled: true` the App
-                              becomes Ready only when the Ingress has an address. The field itself is required, although
-                              the schema accepts an App without it: the App then fails to sync. For no Ingress, set it
-                              to `{}`.
+                              becomes Ready only when the Ingress has an address. Off by default.
+                            default: {}
                             properties:
                               annotations:
                                 description: >-
@@ -394,26 +392,29 @@ spec:
                             type: object
                           service:
                             description: Service that gives the Pods one address in the cluster, `app1`.
+                            default: {}
                             properties:
                               port:
                                 description: >-
                                   Port of the Service, a whole number, and also the port of the container, where it is
                                   named `http`: the application has to listen on it. The Ingress sends its requests to
-                                  this port. Required, although the schema accepts an App without it: the App then fails
-                                  to sync.
+                                  this port.
+                                default: 80
                                 type: number
                               type:
                                 description: >-
                                   How the Service is reached: `ClusterIP` only from inside the cluster, `NodePort` also
                                   on a port of every node, `LoadBalancer` also through a load balancer, which the
-                                  cluster has to be able to create. Required, although the schema accepts an App without
-                                  it: the App then fails to sync.
+                                  cluster has to be able to create.
+                                default: ClusterIP
                                 type: string
                             type: object
                           serviceAccount:
                             description: >-
-                              ServiceAccount that the Pods run as. The field is required, although the schema accepts an
-                              App without it: the App then fails to sync.
+                              ServiceAccount that the Pods run as. An App without this block gets one of its own,
+                              `app1`. An App with it should set `create`, which has no default of its own.
+                            default:
+                              create: true
                             properties:
                               annotations:
                                 description: >-
@@ -430,9 +431,9 @@ spec:
                               create:
                                 description: >-
                                   Whether the App creates the ServiceAccount. With `false` the Pods use the existing one
-                                  in `name`, or `default` when `name` is empty. Always set it: when it is missing, a
-                                  ServiceAccount is created, but the Pods use it only if `name` is set, and `default`
-                                  otherwise.
+                                  in `name`, or `default` when `name` is empty. Set it whenever you set another field of
+                                  `serviceAccount`: when only `create` is missing, a ServiceAccount is created, but the
+                                  Pods use it only if `name` is set, and `default` otherwise.
                                 type: boolean
                               name:
                                 description: >-
