@@ -258,6 +258,25 @@ _items = [
                         namespace: "test-namespace"
                     }
                 }
+                {
+                    # The App composes exactly these objects.
+                    apiVersion: "platform.upbound.io/v1"
+                    kind: "App"
+                    metadata: {
+                        name: "example-full"
+                        namespace: "test-namespace"
+                    }
+                    spec: {
+                        crossplane: {
+                            resourceRefs: [
+                                deploymentRef
+                                ingressRef
+                                serviceAccountRef | { name = "my-service-account" }
+                                serviceRef
+                            ]
+                        }
+                    }
+                }
             ]
             compositionPath: "apis/apps/composition.yaml"
             xrPath: "examples/app/example-full.yaml"
@@ -267,4 +286,4 @@ _items = [
         }
     }
 ]
-items= _items
+items= _items + variantTests + readinessTests

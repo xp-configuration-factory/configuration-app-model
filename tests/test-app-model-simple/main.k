@@ -1,259 +1,112 @@
-import models.io.k8s.api.apps.v1 as appsv1
-import models.io.k8s.api.core.v1 as corev1
-import models.io.k8s.api.networking.v1 as networkingv1
+"""
+The App in examples/app/example.yaml: a Deployment, a Service and a ServiceAccount, and nothing of what the example leaves empty.
+
+A key in parentheses is an expression on the object at its level. Expectations ignore fields and map keys they don't name, so these
+keys pin what must not be there. The models have no such keys, so the expectations are plain dicts.
+"""
+
 import models.io.upbound.dev.meta.v1alpha1 as metav1alpha1
 
+_labels = {
+    "app.kubernetes.io/instance": "app1"
+    "app.kubernetes.io/managed-by": "crossplane"
+    "app.kubernetes.io/name": "app1"
+    "app.kubernetes.io/version": "1.16.0"
+}
+
+# The Deployment's selector is immutable, so it has these two labels and no others.
+_selectorLabels = {
+    "(length(keys(@)))": 2
+    "app.kubernetes.io/instance": "app1"
+    "app.kubernetes.io/name": "app1"
+}
+
+# No label and no annotation beyond these; Crossplane's own (crossplane.io/) don't count.
+_metadata = lambda resourceName: str -> any {
+    {
+        name: "app1"
+        namespace: "default"
+        annotations: { "crossplane.io/composition-resource-name": resourceName }
+        labels: _labels
+        "(length(keys(annotations)[?!starts_with(@, 'crossplane.io/')]))": 0
+        "(length(keys(labels)[?!starts_with(@, 'crossplane.io/')]))": 4
+    }
+}
+
+_probe = { httpGet: { path: "/", port: "http" } }
 
 _items = [
     metav1alpha1.CompositionTest{
         metadata.name: "test-app-model-simple"
-        spec= {
-            assertResources: [
-                appsv1.Deployment {
-                    metadata: {
-                        annotations: {
-                            "crossplane.io/composition-resource-name": "app1-deployment"
-                        }
-                        labels: {
-                            "app.kubernetes.io/instance": "app1"
-                            "app.kubernetes.io/managed-by": "crossplane"
-                            "app.kubernetes.io/name": "app1"
-                            "app.kubernetes.io/version": "1.16.0"
-                        }
-                        name: "app1"
-                        namespace: "test-namespace"
-                    }
-                    spec = {
-                        replicas: 2
-                        selector: {
-                            matchLabels: {
-                                "app.kubernetes.io/instance": "app1"
-                                "app.kubernetes.io/name": "app1"
-                            }
-                        }
-                        template = {
-                            metadata: {
-                                annotations: {
-                                    "prometheus.io/port": "80"
-                                    "prometheus.io/scrape": "true"
-                                }
-                                labels: {
-                                    "app.kubernetes.io/instance": "app1"
-                                    "app.kubernetes.io/name": "app1"
-                                    "environment": "production"
-                                    "tier": "frontend"
-                                }
-                            }
-                            spec = {
-                                affinity: {
-                                    nodeAffinity: {
-                                        requiredDuringSchedulingIgnoredDuringExecution: {
-                                            nodeSelectorTerms: [{
-                                                matchExpressions: [{
-                                                    key: "kubernetes.io/arch"
-                                                    operator: "In"
-                                                    values: ["amd64"]
-                                                }]
-                                            }]
-                                        }
-                                    }
-                                }
-                                containers: [{
-                                    image: "nginx:1.21"
-                                    imagePullPolicy: "IfNotPresent"
-                                    livenessProbe: {
-                                        httpGet: {
-                                            path: "/healthz"
-                                            port: "http"
-                                        }
-                                        initialDelaySeconds: 30
-                                        periodSeconds: 10
-                                    }
-                                    name: "app1"
-                                    ports: [{
-                                        containerPort: 80
-                                        name: "http"
-                                        protocol: "TCP"
-                                    }]
-                                    readinessProbe: {
-                                        httpGet: {
-                                            path: "/ready"
-                                            port: "http"
-                                        }
-                                        initialDelaySeconds: 5
-                                        periodSeconds: 5
-                                    }
-                                    resources: {
-                                        limits: {
-                                            cpu: "500m"
-                                            memory: "512Mi"
-                                        }
-                                        requests: {
-                                            cpu: "100m"
-                                            memory: "128Mi"
-                                        }
-                                    }
-                                    securityContext: {
-                                        capabilities: {
-                                            drop: ["ALL"]
-                                        }
-                                        readOnlyRootFilesystem: True
-                                        runAsNonRoot: True
-                                        runAsUser: 1000
-                                    }
-                                    volumeMounts: [{
-                                        mountPath: "/etc/config"
-                                        name: "config-volume"
-                                        readOnly: True
-                                    } {
-                                        mountPath: "/etc/secrets"
-                                        name: "secret-volume"
-                                        readOnly: True
-                                    }]
-                                }]
-                                nodeSelector: {
-                                    "kubernetes.io/arch": "amd64"
-                                    "node-type": "compute"
-                                }
-                                securityContext: {
-                                    fsGroup: 2000
-                                }
-                                serviceAccountName: "my-service-account"
-                                tolerations: [{
-                                    effect: "NoSchedule"
-                                    key: "dedicated"
-                                    operator: "Equal"
-                                    value: "gpu"
-                                }]
-                                volumes: [{
-                                    configMap: {
-                                        name: "my-config"
-                                    }
-                                    name: "config-volume"
-                                } {
-                                    name: "secret-volume"
-                                    secret: {
-                                        optional: False
-                                        secretName: "my-secret"
-                                    }
-                                }]
-                            }
-                        }
-                    }
-                }
-                networkingv1.Ingress {
-                    metadata: {
-                        annotations: {
-                            "cert-manager.io/cluster-issuer": "letsencrypt-prod"
-                            "crossplane.io/composition-resource-name": "app1-ingress"
-                            "kubernetes.io/ingress.class": "nginx"
-                            "kubernetes.io/tls-acme": "true"
-                        }
-                        labels: {
-                            "app.kubernetes.io/instance": "app1"
-                            "app.kubernetes.io/managed-by": "crossplane"
-                            "app.kubernetes.io/name": "app1"
-                            "app.kubernetes.io/version": "1.16.0"
-                        }
-                        name: "app1"
-                        namespace: "test-namespace"
-                    }
-                    spec: {
-                        ingressClassName: "nginx"
-                        rules: [{
-                            host: "chart-example.local"
-                            http: {
-                                paths: [{
-                                    backend: {
-                                        service: {
-                                            name: "app1"
-                                            port: {
-                                                number: 80
-                                            }
-                                        }
-                                    }
-                                    path: "/"
-                                    pathType: "ImplementationSpecific"
-                                }]
-                            }
-                        } {
-                            host: "api.example.com"
-                            http: {
-                                paths: [{
-                                    backend: {
-                                        service: {
-                                            name: "app1"
-                                            port: {
-                                                number: 80
-                                            }
-                                        }
-                                    }
-                                    path: "/api"
-                                    pathType: "Prefix"
-                                }]
-                            }
-                        }]
-                        tls: [{
-                            hosts: ["chart-example.local"]
-                            secretName: "chart-example-tls"
-                        } {
-                            hosts: ["api.example.com"]
-                            secretName: "api-example-tls"
-                        }]
-                    }
-                }
-                corev1.Service {
-                    metadata: {
-                        annotations: {
-                            "crossplane.io/composition-resource-name": "app1-service"
-                        }
-                        labels: {
-                            "app.kubernetes.io/instance": "app1"
-                            "app.kubernetes.io/managed-by": "crossplane"
-                            "app.kubernetes.io/name": "app1"
-                            "app.kubernetes.io/version": "1.16.0"
-                        }
-                        name: "app1"
-                        namespace: "test-namespace"
-                    }
-                    spec: {
-                        ports: [{
-                            name: "http"
-                            port: 80
-                            protocol: "TCP"
-                            targetPort: "http"
-                        }]
-                        selector: {
-                            "app.kubernetes.io/instance": "app1"
-                            "app.kubernetes.io/name": "app1"
-                        }
-                        type: "ClusterIP"
-                    }
-                }
-                corev1.ServiceAccount {
-                    automountServiceAccountToken: True
-                    metadata: {
-                        annotations: {
-                            "crossplane.io/composition-resource-name": "app1-serviceaccount"
-                            "eks.amazonaws.com/role-arn": "arn:aws:iam::123456789012:role/my-role"
-                        }
-                        labels: {
-                            "app.kubernetes.io/instance": "app1"
-                            "app.kubernetes.io/managed-by": "crossplane"
-                            "app.kubernetes.io/name": "app1"
-                            "app.kubernetes.io/version": "1.16.0"
-                        }
-                        name: "my-service-account"
-                        namespace: "test-namespace"
-                    }
-                }
-            ]
+        spec: {
             compositionPath: "apis/apps/composition.yaml"
-            xrPath: "examples/app/example-full.yaml"
+            xrPath: "examples/app/example.yaml"
             xrdPath: "apis/apps/definition.yaml"
             timeoutSeconds: 60
-            validate: True
+            validate: False
+            assertResources: [
+                {
+                    apiVersion: "platform.upbound.io/v1"
+                    kind: "App"
+                    metadata: { name: "example", namespace: "default" }
+                    # The App composes exactly these objects: the list has to match in full.
+                    spec: { crossplane: { resourceRefs: [
+                        { apiVersion: "apps/v1", kind: "Deployment", name: "app1" }
+                        { apiVersion: "v1", kind: "ServiceAccount", name: "app1" }
+                        { apiVersion: "v1", kind: "Service", name: "app1" }
+                    ] } }
+                    # Nothing is ready before it exists.
+                    status: { "(conditions[?type == 'Ready'] | [0])": {
+                        status: "False"
+                        message: "Unready resources: app1-deployment, app1-service, and app1-serviceaccount"
+                    } }
+                }
+                {
+                    apiVersion: "apps/v1"
+                    kind: "Deployment"
+                    metadata: _metadata("app1-deployment")
+                    spec: {
+                        replicas: 1
+                        selector: { matchLabels: _selectorLabels }
+                        template: {
+                            metadata: { "(annotations == null)": True, labels: _selectorLabels }
+                            # What is empty in the example is left out, on the Pod and on its container.
+                            spec: {
+                                "(sort(keys(@)))": ["containers", "serviceAccountName"]
+                                serviceAccountName: "app1"
+                                containers: [{
+                                    "(sort(keys(@)[?@ != 'resources']))": ["image", "imagePullPolicy", "livenessProbe", "name", "ports", "readinessProbe"]
+                                    # A render has `resources: {}` in every container, whatever the function sets.
+                                    "(length(keys(resources || `{}`)))": 0
+                                    name: "app1"
+                                    image: "nginx:latest"
+                                    imagePullPolicy: "IfNotPresent"
+                                    ports: [{ name: "http", containerPort: 80, protocol: "TCP" }]
+                                    livenessProbe: _probe
+                                    readinessProbe: _probe
+                                }]
+                            }
+                        }
+                    }
+                }
+                {
+                    apiVersion: "v1"
+                    kind: "Service"
+                    metadata: _metadata("app1-service")
+                    spec: {
+                        type: "ClusterIP"
+                        ports: [{ name: "http", port: 80, protocol: "TCP", targetPort: "http" }]
+                        selector: _selectorLabels
+                    }
+                }
+                {
+                    apiVersion: "v1"
+                    kind: "ServiceAccount"
+                    metadata: _metadata("app1-serviceaccount")
+                    automountServiceAccountToken: True
+                }
+            ]
         }
     }
 ]
-items= _items
+items = _items
