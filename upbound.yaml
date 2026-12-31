@@ -12,15 +12,24 @@ spec:
     kind: Function
     package: xpkg.upbound.io/crossplane-contrib/function-auto-ready
     version: '>=v0.0.0'
-  description: Upbound configuration for deploying cloud-native applications with
-    Kubernetes-based infrastructure, inspired by default Helm chart patterns. Designed
-    for Crossplane v2 with namespaced composite resources.
+  description: Runs a container image in the control plane's own cluster. An App
+    creates a Deployment, a Service and a ServiceAccount, and on request an Ingress
+    and a HorizontalPodAutoscaler. For Crossplane v2, with namespaced composite resources.
   license: Apache-2.0
   maintainer: Upbound <support@upbound.io>
   readme: |
-    This repository provides a comprehensive application deployment model with configurable
-    parameters for workloads, scaling, networking, and security. The App API simplifies
-    Kubernetes application deployment through Crossplane compositions, supporting features
-    like autoscaling, ingress, security contexts, and volume management.
+    This configuration offers one namespaced API, `App`, that runs a container image in the
+    control plane's own cluster, in the namespace of the `App`. Its fields are modeled on the
+    values of the default Helm chart that `helm create` makes: image, replicas, resources,
+    probes, Service, Ingress, autoscaling, security settings, scheduling, and volumes from a
+    ConfigMap or a Secret.
+
+    Crossplane creates the Kubernetes objects itself, without a provider, so an `App` can't
+    deploy into another cluster. There is room for one `App` per namespace. The package can't be
+    installed together with `configuration-app`, which defines an API of the same name.
+
+    An Ingress needs an ingress controller, and autoscaling a metrics server. Open-source
+    Crossplane also needs the right to manage these two kinds of objects. The README in
+    [the GitHub repository](https://github.com/upbound/configuration-app-model) has the details.
   repository: xpkg.upbound.io/upbound/configuration-app-model
   source: github.com/upbound/configuration-app-model
