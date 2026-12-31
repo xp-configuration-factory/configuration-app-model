@@ -21,28 +21,57 @@ spec:
             description: AppSpec defines the desired state of App.
             properties:
               parameters:
+                description: Settings of the App.
                 properties:
                   workloads:
+                    description: The workload that the App runs. An App without one creates nothing.
                     properties:
                       app1:
+                        description: >-
+                          The only workload that an App can have: a Deployment with a Service, and on request a
+                          ServiceAccount, an Ingress and a HorizontalPodAutoscaler. They are created in the control
+                          plane's own cluster, in the namespace of the App, and are named `app1` after this field, not
+                          after the App (`serviceAccount.name` can give the ServiceAccount another name). So a namespace
+                          has room for one App: a second one stays unsynced until the first is deleted, and then takes
+                          the names over. The schema does not require any field, but an App without `image.repository`,
+                          `serviceAccount`, `service.type`, `service.port`, `ingress` or one of the four fields of
+                          `autoscaling` fails to sync.
                         properties:
                           affinity:
+                            description: >-
+                              Rules for the nodes that the Pods may run on, for what `nodeSelector` cannot express.
                             properties:
                               nodeAffinity:
+                                description: Rules about the labels of the nodes.
                                 properties:
                                   requiredDuringSchedulingIgnoredDuringExecution:
+                                    description: >-
+                                      Rules that a node has to meet for a Pod to be placed on it. Pods that already run
+                                      stay where they are when the labels of their node change.
                                     properties:
                                       nodeSelectorTerms:
+                                        description: >-
+                                          Alternatives, at least one: a node has to match one of them.
                                         items:
                                           properties:
                                             matchExpressions:
+                                              description: >-
+                                                Conditions on the labels of a node. The node has to meet all of them.
                                               items:
                                                 properties:
                                                   key:
+                                                    description: Label of the node that the condition is about.
                                                     type: string
                                                   operator:
+                                                    description: >-
+                                                      How the label is compared with `values`: `In`, `NotIn`, `Exists`,
+                                                      `DoesNotExist`, `Gt` or `Lt`.
                                                     type: string
                                                   values:
+                                                    description: >-
+                                                      Values to compare the label with: at least one for `In` and
+                                                      `NotIn`, none for `Exists` and `DoesNotExist`, and a single whole
+                                                      number, written as a string, for `Gt` and `Lt`.
                                                     items:
                                                       type: string
                                                     type: array
@@ -54,208 +83,415 @@ spec:
                                 type: object
                             type: object
                           autoscaling:
+                            description: >-
+                              Scales the number of Pods with their CPU use, through a HorizontalPodAutoscaler. It needs
+                              a metrics server in the cluster and a CPU request in `resources.requests`; without metrics
+                              the App does not become Ready. All four fields are required, also when autoscaling is off,
+                              although the schema accepts an App without them: the App then fails to sync.
                             properties:
                               enabled:
+                                description: >-
+                                  Whether the autoscaler is created. While it is `true`, `replicaCount` is ignored.
+                                  Required, although the schema accepts an App without it: the App then fails to sync.
                                 type: boolean
                               maxReplicas:
+                                description: >-
+                                  Largest number of Pods, a whole number not below `minReplicas`. Required, although the
+                                  schema accepts an App without it: the App then fails to sync.
                                 type: number
                               minReplicas:
+                                description: >-
+                                  Smallest number of Pods, a whole number of at least 1. Required, although the schema
+                                  accepts an App without it: the App then fails to sync.
                                 type: number
                               targetCPUUtilizationPercentage:
+                                description: >-
+                                  Average CPU use of the Pods that the autoscaler aims at, as a whole percentage of
+                                  their CPU request. Required, although the schema accepts an App without it: the App
+                                  then fails to sync.
                                 type: number
                             type: object
                           fullnameOverride:
+                            description: Has no effect. The objects are always named after the workload, `app1`.
                             type: string
                           image:
+                            description: Container image that the Pods run.
                             properties:
                               pullPolicy:
+                                description: >-
+                                  When a node pulls the image: `Always`, `IfNotPresent` or `Never`. Missing means
+                                  `IfNotPresent`, also for the tag `latest`: a node that has the image does not look for
+                                  a newer one.
                                 type: string
                               repository:
+                                description: >-
+                                  Name of the image without its tag, with the registry in front unless it is Docker Hub,
+                                  such as `ghcr.io/example/app`. Required, although the schema accepts an App without
+                                  it: the App then fails to sync.
                                 type: string
                               tag:
+                                description: Tag of the image. Empty or missing means `latest`.
                                 type: string
                             type: object
                           imagePullSecrets:
+                            description: >-
+                              Leave this list empty: any entry makes the App fail to sync. For an image in a private
+                              registry, set `serviceAccount.create` to `false` and `serviceAccount.name` to a
+                              ServiceAccount of your own that lists the pull Secrets.
                             items:
                               type: object
                             type: array
                           ingress:
+                            description: >-
+                              Makes the Service reachable by host name and path from outside the cluster, through an
+                              Ingress. It needs an ingress controller in the cluster: with `enabled: true` the App
+                              becomes Ready only when the Ingress has an address. The field itself is required, although
+                              the schema accepts an App without it: the App then fails to sync. For no Ingress, set it
+                              to `{}`.
                             properties:
                               annotations:
+                                description: >-
+                                  Annotations for the Ingress, such as settings for the ingress controller. They are
+                                  added to those that Crossplane sets itself.
                                 additionalProperties:
                                   type: string
                                 type: object
                               className:
+                                description: >-
+                                  Name of the IngressClass, which selects the ingress controller. Empty or missing means
+                                  the cluster's default class, if it has one.
                                 type: string
                               enabled:
+                                description: Whether the Ingress is created. Missing means `false`.
                                 type: boolean
                               hosts:
+                                description: >-
+                                  Host names, and the paths on each, that lead to the Service. An Ingress needs at least
+                                  one; without it Kubernetes refuses it.
                                 items:
                                   properties:
                                     host:
+                                      description: >-
+                                        Host name, such as `app.example.com`. An empty string stands for every host
+                                        name. Required in each entry, also when `enabled` is `false`, although the
+                                        schema accepts an entry without it: the App then fails to sync.
                                       type: string
                                     paths:
+                                      description: >-
+                                        Paths on this host that lead to the Service, at least one. Required in each
+                                        entry, also when `enabled` is `false`, although the schema accepts an entry
+                                        without it: the App then fails to sync.
                                       items:
                                         properties:
                                           path:
+                                            description: >-
+                                              Path of the URL, starting with `/`. Required in each entry, also when
+                                              `enabled` is `false`, although the schema accepts an entry without it: the
+                                              App then fails to sync.
                                             type: string
                                           pathType:
+                                            description: >-
+                                              How `path` is compared with the path of a request: `Exact`, `Prefix`, or
+                                              `ImplementationSpecific`, which leaves it to the ingress controller.
+                                              Missing means `ImplementationSpecific`.
                                             type: string
                                         type: object
                                       type: array
                                   type: object
                                 type: array
                               tls:
+                                description: Certificates for HTTPS. Without an entry the Ingress asks for none.
                                 items:
                                   properties:
                                     hosts:
+                                      description: >-
+                                        Host names that the certificate is for. They should be among those in
+                                        `ingress.hosts`.
                                       items:
                                         type: string
                                       type: array
                                     secretName:
+                                      description: >-
+                                        Name of the Secret with the certificate and its key, in the namespace of the
+                                        App. The App does not create it.
                                       type: string
                                   type: object
                                 type: array
                             type: object
                           livenessProbe:
+                            description: >-
+                              Check whether the container still works. A container that fails it three times in a row is
+                              restarted. Without it a container is restarted only when it exits.
                             properties:
                               httpGet:
+                                description: >-
+                                  HTTP request that makes the check. An answer with a status from 200 to 399 passes;
+                                  anything else, or none within a second, counts as a failure. A check needs it; without
+                                  it Kubernetes refuses the Deployment.
                                 properties:
                                   path:
+                                    description: Path to request, such as `/healthz`. Empty or missing means `/`.
                                     type: string
                                   port:
+                                    description: >-
+                                      Name of the port to request: `http`, the only port of the container, which has the
+                                      number in `service.port`. A number does not work: this field takes a string, and
+                                      Kubernetes takes a string only as a name. Kubernetes refuses a check without a
+                                      port.
                                     type: string
                                 type: object
                               initialDelaySeconds:
+                                description: >-
+                                  Seconds between the start of the container and the first check. Missing means 0.
                                 type: integer
                               periodSeconds:
+                                description: Seconds between two checks. Missing means 10.
                                 type: integer
                             type: object
                           nameOverride:
+                            description: Has no effect. The objects are always named after the workload, `app1`.
                             type: string
                           nodeSelector:
+                            description: Labels that a node must have, all of them, for a Pod to run on it.
                             additionalProperties:
                               type: string
                             type: object
                           podAnnotations:
+                            description: Annotations for the Pods.
                             additionalProperties:
                               type: string
                             type: object
                           podLabels:
+                            description: >-
+                              Labels for the Pods, in addition to `app.kubernetes.io/name` and
+                              `app.kubernetes.io/instance`, which are always set to `app1`. Another value for one of
+                              these two makes the App fail to sync.
                             additionalProperties:
                               type: string
                             type: object
                           podSecurityContext:
+                            description: Security settings for the whole Pod.
                             properties:
                               fsGroup:
+                                description: >-
+                                  ID of a group that the processes in the Pod belong to, and that owns the files in the
+                                  volumes, so that a user other than root can read them.
                                 type: integer
                             type: object
                           providerConfigName:
-                            description: Name of the ProviderConfig to use for Kubernetes resources
+                            description: >-
+                              Has no effect. No provider takes part: Crossplane creates the objects itself, always in
+                              the control plane's own cluster and in the namespace of the App.
                             type: string
                             default: "default"
                           readinessProbe:
+                            description: >-
+                              Check whether a Pod can take requests. The Service sends requests only to Pods that pass
+                              it. Without it a Pod gets requests as soon as its container runs.
                             properties:
                               httpGet:
+                                description: >-
+                                  HTTP request that makes the check. An answer with a status from 200 to 399 passes;
+                                  anything else, or none within a second, counts as a failure. A check needs it; without
+                                  it Kubernetes refuses the Deployment.
                                 properties:
                                   path:
+                                    description: Path to request, such as `/healthz`. Empty or missing means `/`.
                                     type: string
                                   port:
+                                    description: >-
+                                      Name of the port to request: `http`, the only port of the container, which has the
+                                      number in `service.port`. A number does not work: this field takes a string, and
+                                      Kubernetes takes a string only as a name. Kubernetes refuses a check without a
+                                      port.
                                     type: string
                                 type: object
                               initialDelaySeconds:
+                                description: >-
+                                  Seconds between the start of the container and the first check. Missing means 0.
                                 type: integer
                               periodSeconds:
+                                description: Seconds between two checks. Missing means 10.
                                 type: integer
                             type: object
                           replicaCount:
+                            description: >-
+                              Number of Pods, a whole number. Missing means 1. Ignored while `autoscaling.enabled` is
+                              `true`.
                             type: number
                           resources:
+                            description: CPU and memory for the container of each Pod.
                             properties:
                               limits:
+                                description: >-
+                                  The most that the container may use, by resource, such as `cpu: 500m` and `memory:
+                                  256Mi`. Each value is a string, so a plain number needs quotes. Above its CPU limit
+                                  the container is slowed down, above its memory limit it is killed.
                                 additionalProperties:
                                   type: string
                                 type: object
                               requests:
+                                description: >-
+                                  What a node must have free for a Pod to be placed on it, by resource, such as `cpu:
+                                  100m` and `memory: 128Mi`. Each value is a string, so a plain number needs quotes. A
+                                  resource with only a limit gets the limit as its request. `autoscaling` needs a CPU
+                                  request.
                                 additionalProperties:
                                   type: string
                                 type: object
                             type: object
                           securityContext:
+                            description: Security settings for the container.
                             properties:
                               capabilities:
+                                description: Linux capabilities of the container.
                                 properties:
                                   drop:
+                                    description: >-
+                                      Capabilities to take away from the container, without the prefix `CAP_`, such as
+                                      `NET_RAW`. `ALL` takes away all of them.
                                     items:
                                       type: string
                                     type: array
                                 type: object
                               readOnlyRootFilesystem:
+                                description: >-
+                                  Whether the container's own file system is read-only. The container can then write
+                                  only to mounted volumes that allow it. Missing means `false`.
                                 type: boolean
                               runAsNonRoot:
+                                description: >-
+                                  Whether Kubernetes refuses to start the container as root. Missing means `false`.
                                 type: boolean
                               runAsUser:
+                                description: >-
+                                  ID of the user that the container runs as. Missing means the user set in the image.
                                 type: integer
                             type: object
                           service:
+                            description: Service that gives the Pods one address in the cluster, `app1`.
                             properties:
                               port:
+                                description: >-
+                                  Port of the Service, a whole number, and also the port of the container, where it is
+                                  named `http`: the application has to listen on it. The Ingress sends its requests to
+                                  this port. Required, although the schema accepts an App without it: the App then fails
+                                  to sync.
                                 type: number
                               type:
+                                description: >-
+                                  How the Service is reached: `ClusterIP` only from inside the cluster, `NodePort` also
+                                  on a port of every node, `LoadBalancer` also through a load balancer, which the
+                                  cluster has to be able to create. Required, although the schema accepts an App without
+                                  it: the App then fails to sync.
                                 type: string
                             type: object
                           serviceAccount:
+                            description: >-
+                              ServiceAccount that the Pods run as. The field is required, although the schema accepts an
+                              App without it: the App then fails to sync.
                             properties:
                               annotations:
+                                description: >-
+                                  Annotations for the ServiceAccount, such as the cloud role that its Pods may take on.
+                                  Ignored when `create` is `false`.
                                 additionalProperties:
                                   type: string
                                 type: object
                               automount:
+                                description: >-
+                                  Whether Pods of the ServiceAccount get its token for the Kubernetes API mounted.
+                                  Missing means `true`. Ignored when `create` is `false`.
                                 type: boolean
                               create:
+                                description: >-
+                                  Whether the App creates the ServiceAccount. With `false` the Pods use the existing one
+                                  in `name`, or `default` when `name` is empty. Always set it: when it is missing, a
+                                  ServiceAccount is created, but the Pods use it only if `name` is set, and `default`
+                                  otherwise.
                                 type: boolean
                               name:
+                                description: >-
+                                  Name of the ServiceAccount: of the one to create, `app1` when empty, or with `create:
+                                  false` of an existing one in the namespace of the App, `default` when empty.
                                 type: string
                             type: object
                           tolerations:
+                            description: >-
+                              Taints of nodes that the Pods tolerate, so that they may run on nodes that keep other Pods
+                              away.
                             items:
                               properties:
                                 effect:
+                                  description: >-
+                                    Effect of the taint: `NoSchedule`, `PreferNoSchedule` or `NoExecute`. Empty or
+                                    missing means every effect.
                                   type: string
                                 key:
+                                  description: >-
+                                    Key of the taint. Empty or missing, with the operator `Exists`, means every taint.
                                   type: string
                                 operator:
+                                  description: >-
+                                    `Equal`: the taint has to have the value in `value`. `Exists`: any value will do.
+                                    Missing means `Equal`.
                                   type: string
                                 value:
+                                  description: Value of the taint, for the operator `Equal`. Leave it out for `Exists`.
                                   type: string
                               type: object
                             type: array
                           volumeMounts:
+                            description: Places in the container where the `volumes` appear.
                             items:
                               properties:
                                 mountPath:
+                                  description: >-
+                                    Directory in the container where the volume appears. It hides what the image has
+                                    there.
                                   type: string
                                 name:
+                                  description: Name of the volume, as in `volumes`.
                                   type: string
                                 readOnly:
+                                  description: >-
+                                    Whether the container can only read the volume. Missing means `false`. A ConfigMap
+                                    or a Secret is read-only either way.
                                   type: boolean
                               type: object
                             type: array
                           volumes:
+                            description: >-
+                              Volumes for the Pods, each with the content of one ConfigMap or one Secret from the
+                              namespace of the App. An entry with neither is an empty directory that is deleted with its
+                              Pod. `volumeMounts` puts them into the container.
                             items:
                               properties:
                                 configMap:
+                                  description: ConfigMap whose keys become the files in the volume.
                                   properties:
                                     name:
+                                      description: >-
+                                        Name of the ConfigMap. The App does not create it, and the Pods do not start
+                                        until it exists.
                                       type: string
                                   type: object
                                 name:
+                                  description: >-
+                                    Name of the volume, which `volumeMounts` refers to. It has to be unique in the list.
                                   type: string
                                 secret:
+                                  description: Secret whose keys become the files in the volume.
                                   properties:
                                     optional:
+                                      description: >-
+                                        Whether the Pods start also when the Secret does not exist. Missing means
+                                        `false`.
                                       type: boolean
                                     secretName:
+                                      description: >-
+                                        Name of the Secret. The App does not create it, and unless `optional` is `true`
+                                        the Pods do not start until it exists.
                                       type: string
                                   type: object
                               type: object
