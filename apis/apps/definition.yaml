@@ -12,6 +12,21 @@ spec:
     plural: apps
   versions:
   - name: v1
+    additionalPrinterColumns:
+    - name: IMAGE
+      type: string
+      description: Name of the image without its tag.
+      jsonPath: .spec.parameters.workloads.app1.image.repository
+    - name: TAG
+      type: string
+      description: Tag of the image. A workload without one runs `latest`.
+      jsonPath: .spec.parameters.workloads.app1.image.tag
+    - name: REPLICAS
+      type: number
+      description: >-
+        Number of Pods that the spec asks for, not the number that runs. A workload without it gets 1. It has no effect
+        while `autoscaling.enabled` is `true`.
+      jsonPath: .spec.parameters.workloads.app1.replicaCount
     referenceable: true
     schema:
       openAPIV3Schema:
