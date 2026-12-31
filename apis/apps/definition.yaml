@@ -150,10 +150,19 @@ spec:
                             type: object
                           imagePullSecrets:
                             description: >-
-                              Leave this list empty: any entry makes the App fail to sync. For an image in a private
-                              registry, set `serviceAccount.create` to `false` and `serviceAccount.name` to a
-                              ServiceAccount of your own that lists the pull Secrets.
+                              Secrets with the credentials for the private registry that the image is pulled from. An
+                              image that anyone can pull needs none. With an entry here, the Pods don't use the pull
+                              Secrets that their ServiceAccount lists.
                             items:
+                              properties:
+                                name:
+                                  description: >-
+                                    Name of a Secret of type `kubernetes.io/dockerconfigjson` in the namespace of the
+                                    App, which doesn't create it. Required, although the schema accepts an entry without
+                                    it: the App then fails to sync.
+                                  maxLength: 253
+                                  pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                                  type: string
                               type: object
                             type: array
                           ingress:
@@ -249,10 +258,10 @@ spec:
                                     type: string
                                   port:
                                     description: >-
-                                      Name of the port to request: `http`, the only port of the container, which has the
-                                      number in `service.port`. A number does not work: this field takes a string, and
-                                      Kubernetes takes a string only as a name. Kubernetes refuses a check without a
-                                      port.
+                                      Port to request: `http`, the name of the container's port, which has the number in
+                                      `service.port`, or the number of any port that the application listens on, written
+                                      as a string, such as `"8080"`. Required, although the schema accepts a check without
+                                      it: the App then fails to sync.
                                     type: string
                                 type: object
                               initialDelaySeconds:
@@ -315,10 +324,10 @@ spec:
                                     type: string
                                   port:
                                     description: >-
-                                      Name of the port to request: `http`, the only port of the container, which has the
-                                      number in `service.port`. A number does not work: this field takes a string, and
-                                      Kubernetes takes a string only as a name. Kubernetes refuses a check without a
-                                      port.
+                                      Port to request: `http`, the name of the container's port, which has the number in
+                                      `service.port`, or the number of any port that the application listens on, written
+                                      as a string, such as `"8080"`. Required, although the schema accepts a check without
+                                      it: the App then fails to sync.
                                     type: string
                                 type: object
                               initialDelaySeconds:

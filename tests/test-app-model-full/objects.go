@@ -233,6 +233,14 @@ func portName(name string) *utilv1.IntOrString {
 	return p
 }
 
+func portNumber(number int) *utilv1.IntOrString {
+	p := &utilv1.IntOrString{}
+	if err := p.FromInt(number); err != nil {
+		panic(fmt.Sprintf("port %d: %v", number, err))
+	}
+	return p
+}
+
 func quantity(s string) resourcev1.Quantity {
 	var q resourcev1.Quantity
 	if err := q.FromIoK8SApimachineryPkgAPIResourceQuantity0(s); err != nil {

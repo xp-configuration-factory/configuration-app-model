@@ -22,6 +22,7 @@ func main() {
 		missingValuesExistingServiceAccount(),
 		zeroAndFalse(),
 		serviceAccountDefaults(),
+		pullSecretsAndProbePorts(),
 	}
 	tests = append(tests, nothingComposed()...)
 	tests = append(tests, readiness()...)

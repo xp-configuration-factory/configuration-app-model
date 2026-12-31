@@ -25,9 +25,9 @@ type parameters struct {
 type workload struct {
 	name string
 
-	ReplicaCount     *int32 `json:"replicaCount"`
-	Image            image  `json:"image"`
-	ImagePullSecrets []any  `json:"imagePullSecrets"`
+	ReplicaCount     *int32            `json:"replicaCount"`
+	Image            image             `json:"image"`
+	ImagePullSecrets []imagePullSecret `json:"imagePullSecrets"`
 
 	ServiceAccount *serviceAccountParameters `json:"serviceAccount"`
 	Service        serviceParameters         `json:"service"`
@@ -52,6 +52,10 @@ type image struct {
 	Repository *string `json:"repository"`
 	Tag        string  `json:"tag"`
 	PullPolicy *string `json:"pullPolicy"`
+}
+
+type imagePullSecret struct {
+	Name string `json:"name"`
 }
 
 type serviceAccountParameters struct {

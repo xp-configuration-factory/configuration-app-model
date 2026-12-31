@@ -252,7 +252,7 @@ func TestTwoWorkloads(t *testing.T) {
 // What the Pods get as it is: a false and a 0 are kept. What is empty makes no
 // difference to what is unset.
 func TestPodSettings(t *testing.T) {
-	probe := object{"httpGet": object{"path": "/", "port": "80"}, "initialDelaySeconds": 0.0}
+	probe := object{"httpGet": object{"path": "/", "port": "web"}, "initialDelaySeconds": 0.0}
 	pod := object{ // by the field of the workload
 		"podSecurityContext": object{"fsGroup": 0.0},
 		"volumes":            []any{object{"name": "a", "secret": object{"secretName": "b", "optional": false}}},
@@ -307,6 +307,40 @@ func TestPodSettings(t *testing.T) {
 	for field, want := range container {
 		if diff := cmp.Diff(want, at(got, "spec", "containers", 0, field)); diff != "" {
 			t.Errorf("%s (-want +got):\n%s", field, diff)
+		}
+	}
+}
+
+// A Secret for the image is named as in the App, in its order.
+func TestImagePullSecrets(t *testing.T) {
+	names := []any{object{"name": "registry"}, object{"name": "mirror.example.com"}}
+	got := desired(t, workloads(object{"app1": with("imagePullSecrets", names)}))["app1-deployment"]
+	if diff := cmp.Diff(names, at(got, "spec", "template", "spec", "imagePullSecrets")); diff != "" {
+		t.Errorf("imagePullSecrets (-want +got):\n%s", diff)
+	}
+}
+
+// Kubernetes takes a string only as the name of a port, so one that consists of
+// digits becomes a number.
+func TestProbePort(t *testing.T) {
+	for port, want := range map[string]any{
+		"8080":       8080.0,
+		"080":        80.0,
+		"http":       "http",
+		"8080-tcp":   "8080-tcp",
+		"+80":        "+80",
+		"":           "",
+		"2147483648": "2147483648", // more than the field can hold
+	} {
+		for _, field := range []string{"livenessProbe", "readinessProbe"} {
+			t.Run(field+"/"+port, func(t *testing.T) {
+				w := with(field, object{"httpGet": object{"port": port}, "periodSeconds": 7})
+				got := desired(t, workloads(object{"app1": w}))["app1-deployment"]
+				want := object{"httpGet": object{"port": want}, "periodSeconds": 7.0}
+				if diff := cmp.Diff(want, at(got, "spec", "template", "spec", "containers", 0, field)); diff != "" {
+					t.Errorf("%s (-want +got):\n%s", field, diff)
+				}
+			})
 		}
 	}
 }
@@ -495,9 +529,13 @@ func TestFatal(t *testing.T) {
 			with("affinity", object{"nodeAffinity": object{"requiredDuringSchedulingIgnoredDuringExecution": object{}}}),
 			"required but not set: " + w + "affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms",
 		},
-		"ImagePullSecrets": {
-			with("imagePullSecrets", []any{object{}}),
-			w + "imagePullSecrets has to be empty: its entries can't name a Secret",
+		"ImagePullSecretWithoutName": {
+			with("imagePullSecrets", []any{object{"name": "registry"}, object{}}),
+			"required but not set: " + w + "imagePullSecrets[1].name",
+		},
+		"ImagePullSecretWithEmptyName": {
+			with("imagePullSecrets", []any{object{"name": ""}}),
+			"required but not set: " + w + "imagePullSecrets[0].name",
 		},
 		"PodLabelName": {
 			with("podLabels", object{"app.kubernetes.io/name": "other"}),

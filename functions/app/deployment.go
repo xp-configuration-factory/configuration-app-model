@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 
 	"k8s.io/utils/ptr"
 
@@ -13,6 +14,7 @@ import (
 	appsv1 "dev.upbound.io/models/io/k8s/apps/v1"
 	metav1 "dev.upbound.io/models/io/k8s/core/meta/v1"
 	corev1 "dev.upbound.io/models/io/k8s/core/v1"
+	utilv1 "dev.upbound.io/models/io/k8s/util/v1"
 )
 
 // deployment runs the Pods of a workload.
@@ -20,15 +22,16 @@ type deployment struct{}
 
 func (deployment) Validate(in *input) error {
 	return validateEach(in, func(w *workload) error {
-		invalid := []error{w.required(map[string]bool{
+		isSet := map[string]bool{
 			"image.repository":            w.Image.Repository != nil,
 			"livenessProbe.httpGet.port":  hasPort(w.LivenessProbe),
 			"readinessProbe.httpGet.port": hasPort(w.ReadinessProbe),
 			"affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms": hasTerms(w.Affinity),
-		})}
-		if len(w.ImagePullSecrets) > 0 {
-			invalid = append(invalid, errors.Errorf("%s has to be empty: its entries can't name a Secret", w.path("imagePullSecrets")))
 		}
+		for i, s := range w.ImagePullSecrets {
+			isSet[fmt.Sprintf("imagePullSecrets[%d].name", i)] = s.Name != ""
+		}
+		invalid := []error{w.required(isSet)}
 		// The selector has to match the labels of the Pods.
 		selector := selectorLabels(w.name)
 		for _, label := range slices.Sorted(maps.Keys(selector)) {
@@ -106,6 +109,7 @@ func podTemplate(w *workload) *corev1.PodTemplateSpec {
 		},
 		Spec: &corev1.PodSpec{
 			ServiceAccountName: ptr.To(podServiceAccountName(w)),
+			ImagePullSecrets:   unlessEmpty(ptr.To(imagePullSecretsOf(w))),
 			SecurityContext:    unlessEmpty(w.PodSecurityContext),
 			Containers: &[]corev1.Container{{
 				Name:            &w.name,
@@ -117,8 +121,8 @@ func podTemplate(w *workload) *corev1.PodTemplateSpec {
 					Protocol:      ptr.To("TCP"),
 				}},
 				SecurityContext: unlessEmpty(w.SecurityContext),
-				LivenessProbe:   unlessEmpty(w.LivenessProbe),
-				ReadinessProbe:  unlessEmpty(w.ReadinessProbe),
+				LivenessProbe:   unlessEmpty(probe(w.LivenessProbe)),
+				ReadinessProbe:  unlessEmpty(probe(w.ReadinessProbe)),
 				Resources:       ptr.To(ptr.Deref(w.Resources, corev1.ResourceRequirements{})),
 				VolumeMounts:    unlessEmpty(w.VolumeMounts),
 			}},
@@ -128,4 +132,43 @@ func podTemplate(w *workload) *corev1.PodTemplateSpec {
 			Tolerations:  unlessEmpty(w.Tolerations),
 		},
 	}
+}
+
+func imagePullSecretsOf(w *workload) []corev1.LocalObjectReference {
+	var out []corev1.LocalObjectReference
+	for _, s := range w.ImagePullSecrets {
+		out = append(out, corev1.LocalObjectReference{Name: ptr.To(s.Name)})
+	}
+	return out
+}
+
+// probe is a probe of the XR with its port as Kubernetes takes it: the XR has a
+// string, which Kubernetes takes only as the name of a port.
+func probe(p *corev1.Probe) *corev1.Probe {
+	if p == nil || p.HTTPGet == nil {
+		return p
+	}
+	number, ok := portNumber(p.HTTPGet.Port)
+	if !ok {
+		return p
+	}
+	out, get := *p, *p.HTTPGet
+	get.Port = number
+	out.HTTPGet = &get
+	return &out
+}
+
+// portNumber is the number that a string of digits stands for. It is false for
+// a name, and for a number that is more than the field of a port can hold.
+func portNumber(port *utilv1.IntOrString) (*utilv1.IntOrString, bool) {
+	s, err := port.AsString()
+	if err != nil {
+		return nil, false
+	}
+	n, err := strconv.ParseUint(s, 10, 31)
+	if err != nil {
+		return nil, false
+	}
+	number := &utilv1.IntOrString{}
+	return number, number.FromInt(int(n)) == nil
 }

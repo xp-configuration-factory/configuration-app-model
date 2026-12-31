@@ -173,6 +173,40 @@ func serviceAccountDefaults() metav1alpha1.CompositionTest {
 	}.build()
 }
 
+// pullSecretsAndProbePorts: the Pods name every pull Secret, in the order of the App. Kubernetes takes the port of a probe as a
+// number or as a name, and a string of digits is a number.
+func pullSecretsAndProbePorts() metav1alpha1.CompositionTest {
+	web := container("registry.example.com/web:1.0", "IfNotPresent", 9000)
+	web.LivenessProbe = &corev1.Probe{HTTPGet: &corev1.HTTPGetAction{Path: ptr.To("/live"), Port: portNumber(8080)}}
+	web.ReadinessProbe = &corev1.Probe{HTTPGet: &corev1.HTTPGetAction{Path: ptr.To("/ready"), Port: portName("http")}}
+	return testCase{
+		name:   "test-app-model-pull-secrets-and-probe-ports",
+		xrName: "pull-secrets",
+		spec: app1(object{
+			"image":            object{"repository": "registry.example.com/web", "tag": "1.0"},
+			"imagePullSecrets": []object{{"name": "registry"}, {"name": "mirror.example.com"}},
+			"serviceAccount":   object{"create": false},
+			"service":          object{"type": "ClusterIP", "port": 9000},
+			"autoscaling":      autoscalingOff(),
+			"ingress":          object{},
+			"livenessProbe":    object{"httpGet": object{"path": "/live", "port": "8080"}},
+			"readinessProbe":   object{"httpGet": object{"path": "/ready", "port": "http"}},
+		}),
+		wantRefs: []object{deploymentRef, serviceRef},
+		want: []object{
+			deployment(nil, podTemplate(nil, corev1.PodSpec{
+				ServiceAccountName: ptr.To("default"),
+				ImagePullSecrets: &[]corev1.LocalObjectReference{
+					{Name: ptr.To("registry")},
+					{Name: ptr.To("mirror.example.com")},
+				},
+				Containers: &[]corev1.Container{web},
+			})),
+			service("ClusterIP", 9000),
+		},
+	}.build()
+}
+
 // nothingComposed: an App without a workload is valid and composes nothing.
 func nothingComposed() []metav1alpha1.CompositionTest {
 	return []metav1alpha1.CompositionTest{
