@@ -64,6 +64,11 @@ func app() platformv1.App {
 							Repository: ptr.To("xpkg.upbound.io/solutions/configuration-factory-test-app"),
 							Tag:        ptr.To("v1.0.0"),
 						},
+						// Upbound's hosted control planes also start no container as root, and the image names no user.
+						SecurityContext: &platformv1.AppSpecParametersWorkloadsApp1SecurityContext{
+							RunAsNonRoot: ptr.To(true),
+							RunAsUser:    ptr.To(65532),
+						},
 						ReplicaCount: ptr.To[float32](1),
 						Resources: &platformv1.AppSpecParametersWorkloadsApp1Resources{
 							Requests: &map[string]string{"cpu": "10m", "memory": "32Mi"},
