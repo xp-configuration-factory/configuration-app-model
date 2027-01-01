@@ -58,10 +58,11 @@ func app() platformv1.App {
 			Parameters: &platformv1.AppSpecParameters{
 				Workloads: &platformv1.AppSpecParametersWorkloads{
 					App1: &platformv1.AppSpecParametersWorkloadsApp1{
-						// Built for amd64 and arm64, and not on Docker Hub, which limits anonymous pulls.
+						// Upbound's hosted control planes admit a Pod only when its images come from xpkg.upbound.io or
+						// xpkg.crossplane.io. This one is public, built for amd64 and arm64, and answers on port 80.
 						Image: &platformv1.AppSpecParametersWorkloadsApp1Image{
-							Repository: ptr.To("public.ecr.aws/nginx/nginx"),
-							Tag:        ptr.To("1.29-alpine"),
+							Repository: ptr.To("xpkg.upbound.io/solutions/configuration-factory-test-app"),
+							Tag:        ptr.To("v1.0.0"),
 						},
 						ReplicaCount: ptr.To[float32](1),
 						Resources: &platformv1.AppSpecParametersWorkloadsApp1Resources{
